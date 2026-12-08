@@ -1,0 +1,291 @@
+{
+  "zones": {
+    "internet": {
+      "cidr": "0.0.0.0/0",
+      "trust_level": 0,
+      "description": "Untrusted external Internet"
+    },
+    "dmz": {
+      "cidr": "10.10.10.0/24",
+      "trust_level": 20,
+      "description": "On-premises Demilitarized Zone (WAF/Reverse Proxy, Email Auth Gateway, VPN Concentrator)"
+    },
+    "internal_corp": {
+      "cidr": "10.20.10.0/24",
+      "trust_level": 60,
+      "description": "On-premises Corporate User LAN (Endpoints with EDR + HIDS)"
+    },
+    "internal_app_id": {
+      "cidr": "10.20.20.0/24",
+      "trust_level": 75,
+      "description": "On-premises Internal Application & Identity Tier (AD/IdP, Internal APIs)"
+    },
+    "internal_data": {
+      "cidr": "10.20.30.0/24",
+      "trust_level": 90,
+      "description": "On-premises Restricted Data & Database Tier"
+    },
+    "soc_mgmt": {
+      "cidr": "10.20.99.0/24",
+      "trust_level": 95,
+      "description": "SOC / SIEM / SOAR & Out-of-Band Security Management Subnet"
+    },
+    "cloud_vpc_public": {
+      "cidr": "10.30.1.0/24",
+      "trust_level": 25,
+      "description": "Cloud VPC Public Ingress Subnet (ALB + Cloud WAF)"
+    },
+    "cloud_vpc_app": {
+      "cidr": "10.30.10.0/24",
+      "trust_level": 70,
+      "description": "Cloud VPC Private Application Subnet (Containers / App Servers)"
+    },
+    "cloud_vpc_data": {
+      "cidr": "10.30.20.0/24",
+      "trust_level": 90,
+      "description": "Cloud VPC Isolated Data Subnet (Managed RDS / Object Storage Endpoints)"
+    }
+  },
+  "boundaries": [
+    "internet_to_dmz",
+    "dmz_to_internal",
+    "internal_to_cloud_vpc",
+    "cloud_vpc_internal"
+  ],
+  "rules": [
+    {
+      "id": "FW-PERIM-01",
+      "boundary": "internet_to_dmz",
+      "src_zone": "internet",
+      "dst_zone": "dmz",
+      "dst_host": "10.10.10.10",
+      "protocol": "TCP",
+      "port": 443,
+      "action": "ALLOW",
+      "stateful": true,
+      "l7_filter": "WAF (OWASP CRS 4.0) + TLS 1.3 Inspection + Rate Limiting",
+      "description": "Allow inbound HTTPS to DMZ Reverse Proxy / WAF"
+    },
+    {
+      "id": "FW-PERIM-02",
+      "boundary": "internet_to_dmz",
+      "src_zone": "internet",
+      "dst_zone": "dmz",
+      "dst_host": "10.10.10.20",
+      "protocol": "TCP",
+      "port": 25,
+      "action": "ALLOW",
+      "stateful": true,
+      "l7_filter": "SMTP Protocol Inspection + SPF/DKIM/DMARC + Zero-Day Sandbox",
+      "description": "Allow inbound SMTP to DMZ Secure Email Gateway"
+    },
+    {
+      "id": "FW-PERIM-03",
+      "boundary": "internet_to_dmz",
+      "src_zone": "internet",
+      "dst_zone": "dmz",
+      "dst_host": "10.10.10.30",
+      "protocol": "UDP",
+      "port": 4500,
+      "action": "ALLOW",
+      "stateful": true,
+      "l7_filter": "IKEv2/IPsec NAT-T + MFA Certificate Validation",
+      "description": "Allow IPsec VPN & Remote Access Gateway"
+    },
+    {
+      "id": "FW-PERIM-99",
+      "boundary": "internet_to_dmz",
+      "src_zone": "internet",
+      "dst_zone": "dmz",
+      "dst_host": "10.10.10.0/24",
+      "protocol": "ANY",
+      "port": "ANY",
+      "action": "DENY",
+      "stateful": true,
+      "l7_filter": "Log + Alert to SIEM",
+      "description": "Default deny all other inbound Internet traffic to DMZ"
+    },
+    {
+      "id": "FW-CORE-01",
+      "boundary": "dmz_to_internal",
+      "src_zone": "dmz",
+      "dst_zone": "internal_app_id",
+      "dst_host": "10.20.20.10",
+      "protocol": "TCP",
+      "port": 8443,
+      "action": "ALLOW",
+      "stateful": true,
+      "l7_filter": "mTLS + API Schema Validation + Inline NIPS (Suricata)",
+      "description": "Allow DMZ Reverse Proxy to forward sanitized API calls to Internal App Tier"
+    },
+    {
+      "id": "FW-CORE-02",
+      "boundary": "dmz_to_internal",
+      "src_zone": "dmz",
+      "dst_zone": "internal_app_id",
+      "dst_host": "10.20.20.20",
+      "protocol": "TCP",
+      "port": 25,
+      "action": "ALLOW",
+      "stateful": true,
+      "l7_filter": "Verified Mail Relay Only (DMARC-checked) + AV Scan",
+      "description": "Allow DMZ Email Gateway to relay clean mail to internal mail store"
+    },
+    {
+      "id": "FW-CORE-03",
+      "boundary": "dmz_to_internal",
+      "src_zone": "dmz",
+      "dst_zone": "internal_data",
+      "dst_host": "10.20.30.0/24",
+      "protocol": "ANY",
+      "port": "ANY",
+      "action": "DENY",
+      "stateful": true,
+      "l7_filter": "Block Direct DMZ-to-Database Access + High-Severity SIEM Alert",
+      "description": "Explicitly block DMZ from reaching Restricted Data Tier"
+    },
+    {
+      "id": "FW-CORE-04",
+      "boundary": "dmz_to_internal",
+      "src_zone": "internal_corp",
+      "dst_zone": "internal_app_id",
+      "dst_host": "10.20.20.0/24",
+      "protocol": "TCP",
+      "port": 443,
+      "action": "ALLOW",
+      "stateful": true,
+      "l7_filter": "Zero-Trust Identity Aware Proxy + Kerberos/OIDC Inspection",
+      "description": "Allow Corporate LAN to Internal Apps & Identity Provider"
+    },
+    {
+      "id": "FW-CORE-05",
+      "boundary": "dmz_to_internal",
+      "src_zone": "internal_app_id",
+      "dst_zone": "internal_data",
+      "dst_host": "10.20.30.10",
+      "protocol": "TCP",
+      "port": 5432,
+      "action": "ALLOW",
+      "stateful": true,
+      "l7_filter": "PostgreSQL Protocol Inspection + TLS + App-ID Whitelist",
+      "description": "Allow Internal App Tier to query Internal Database over TLS"
+    },
+    {
+      "id": "FW-CORE-99",
+      "boundary": "dmz_to_internal",
+      "src_zone": "dmz",
+      "dst_zone": "internal_corp",
+      "dst_host": "10.20.0.0/16",
+      "protocol": "ANY",
+      "port": "ANY",
+      "action": "DENY",
+      "stateful": true,
+      "l7_filter": "Log + Alert to SIEM",
+      "description": "Default deny all other DMZ-to-Internal traffic"
+    },
+    {
+      "id": "FW-HYBRID-01",
+      "boundary": "internal_to_cloud_vpc",
+      "src_zone": "internal_app_id",
+      "dst_zone": "cloud_vpc_app",
+      "dst_host": "10.30.10.0/24",
+      "protocol": "TCP",
+      "port": 443,
+      "action": "ALLOW",
+      "stateful": true,
+      "l7_filter": "IPsec Tunnel + mTLS + Inline NIPS + East-West API Inspection",
+      "description": "Allow Internal App/IdP to communicate with Cloud VPC Private App Subnet over VPN/Direct Connect"
+    },
+    {
+      "id": "FW-HYBRID-02",
+      "boundary": "internal_to_cloud_vpc",
+      "src_zone": "cloud_vpc_app",
+      "dst_zone": "internal_app_id",
+      "dst_host": "10.20.20.5",
+      "protocol": "TCP",
+      "port": 636,
+      "action": "ALLOW",
+      "stateful": true,
+      "l7_filter": "LDAPS Protocol Inspection + Service-Account Allowlist",
+      "description": "Allow Cloud App Subnet to query On-Premises LDAPS/IdP for federated auth"
+    },
+    {
+      "id": "FW-HYBRID-03",
+      "boundary": "internal_to_cloud_vpc",
+      "src_zone": "internal_corp",
+      "dst_zone": "cloud_vpc_data",
+      "dst_host": "10.30.20.0/24",
+      "protocol": "ANY",
+      "port": "ANY",
+      "action": "DENY",
+      "stateful": true,
+      "l7_filter": "Enforce Bastion/App-Tier Mediation",
+      "description": "Block direct Corporate LAN access to Cloud Data Subnet"
+    },
+    {
+      "id": "FW-HYBRID-99",
+      "boundary": "internal_to_cloud_vpc",
+      "src_zone": "internal_app_id",
+      "dst_zone": "cloud_vpc_app",
+      "protocol": "ANY",
+      "port": "ANY",
+      "dst_host": "10.30.0.0/16",
+      "action": "DENY",
+      "stateful": true,
+      "l7_filter": "Log + Alert to SIEM",
+      "description": "Default deny unapproved cross-premises traffic"
+    },
+    {
+      "id": "FW-CLOUD-01",
+      "boundary": "cloud_vpc_internal",
+      "src_zone": "internet",
+      "dst_zone": "cloud_vpc_public",
+      "dst_host": "10.30.1.10",
+      "protocol": "TCP",
+      "port": 443,
+      "action": "ALLOW",
+      "stateful": true,
+      "l7_filter": "Cloud WAF (OWASP + Bot Control) + TLS 1.3 Termination",
+      "description": "Allow public HTTPS to Cloud ALB/WAF"
+    },
+    {
+      "id": "FW-CLOUD-02",
+      "boundary": "cloud_vpc_internal",
+      "src_zone": "cloud_vpc_public",
+      "dst_zone": "cloud_vpc_app",
+      "dst_host": "10.30.10.0/24",
+      "protocol": "TCP",
+      "port": 8080,
+      "action": "ALLOW",
+      "stateful": true,
+      "l7_filter": "Security Group Chaining + HTTP/2 Header Inspection",
+      "description": "Allow Cloud ALB to forward traffic to Private App Subnet"
+    },
+    {
+      "id": "FW-CLOUD-03",
+      "boundary": "cloud_vpc_internal",
+      "src_zone": "cloud_vpc_app",
+      "dst_zone": "cloud_vpc_data",
+      "dst_host": "10.30.20.10",
+      "protocol": "TCP",
+      "port": 5432,
+      "action": "ALLOW",
+      "stateful": true,
+      "l7_filter": "SG-to-SG Stateful Rule + IAM DB Auth + TLS Enforced",
+      "description": "Allow Cloud App Subnet to access Managed RDS in Isolated Data Subnet"
+    },
+    {
+      "id": "FW-CLOUD-99",
+      "boundary": "cloud_vpc_internal",
+      "src_zone": "cloud_vpc_public",
+      "dst_zone": "cloud_vpc_data",
+      "dst_host": "10.30.20.0/24",
+      "protocol": "ANY",
+      "port": "ANY",
+      "action": "DENY",
+      "stateful": true,
+      "l7_filter": "VPC NACL Explicit Deny + VPC Flow Log Alert",
+      "description": "Default deny direct access from Cloud Public Subnet to Cloud Data Subnet"
+    }
+  ]
+}

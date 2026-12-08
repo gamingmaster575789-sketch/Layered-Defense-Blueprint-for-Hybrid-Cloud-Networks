@@ -1,0 +1,97 @@
+{
+  "risk_assessment": [
+    {
+      "id": "RISK-01",
+      "threat": "Email Spoofing & Credential Phishing Targeting Corporate Users",
+      "attack_vector": "Spoofed executive/partner emails with malicious links or credential-harvesting attachments",
+      "likelihood": "High",
+      "impact": "High",
+      "risk_rating": "Critical",
+      "mitigation_controls": [
+        "DMZ Secure Email Gateway enforcing SPF, DKIM, and DMARC (p=reject)",
+        "URL rewriting/time-of-click inspection and zero-day attachment sandboxing",
+        "FIDO2/hardware-token MFA on On-Premises IdP & Cloud SSO",
+        "EDR + HIDS monitoring on Corporate LAN endpoints (10.20.10.0/24)"
+      ]
+    },
+    {
+      "id": "RISK-02",
+      "threat": "DMZ Web Application Exploit & Pivot to Internal Database (SSRF / SQLi)",
+      "attack_vector": "Exploitation of public-facing web app in DMZ or Cloud Public Subnet to pivot into internal data tiers",
+      "likelihood": "High",
+      "impact": "Critical",
+      "risk_rating": "Critical",
+      "mitigation_controls": [
+        "L7 WAF (OWASP CRS 4.0) at Perimeter NGFW (FW-PERIM-01) and Cloud ALB (FW-CLOUD-01)",
+        "Explicit DENY from DMZ to Internal Data Tier (FW-CORE-03) and Cloud Public to Cloud Data (FW-CLOUD-99)",
+        "Inline Suricata NIPS between DMZ and Internal Core NGFW",
+        "HIDS (Wazuh) file-integrity and process monitoring on DMZ and App hosts"
+      ]
+    },
+    {
+      "id": "RISK-03",
+      "threat": "Lateral Movement Across On-Premises to Cloud VPC VPN / Direct Connect",
+      "attack_vector": "Compromised on-premises host attempting SMB/RDP/SSH scanning or credential replay into Cloud VPC",
+      "likelihood": "Medium",
+      "impact": "Critical",
+      "risk_rating": "High",
+      "mitigation_controls": [
+        "Micro-segmented hybrid firewall rules allowing only TCP/443 & TCP/636 between App/IdP tiers (FW-HYBRID-01, FW-HYBRID-02)",
+        "Cloud VPC Traffic Mirroring -> Passive NIDS + Cloud Security Groups blocking lateral SMB/RDP/SSH",
+        "HIDS + EDR behavioral correlation in centralized SOC SIEM (10.20.99.0/24)"
+      ]
+    },
+    {
+      "id": "RISK-04",
+      "threat": "Zero-Day Ransomware Delivery via Unknown Attachment or Drive-By Download",
+      "attack_vector": "Novel polymorphic malware bypassing signature-based AV to encrypt corporate shares and cloud backups",
+      "likelihood": "Medium",
+      "impact": "Critical",
+      "risk_rating": "High",
+      "mitigation_controls": [
+        "Automated pre-delivery zero-day sandboxing in DMZ Email Gateway and Perimeter TLS proxy",
+        "Next-Gen EDR with behavioral ransomware rollback and automated host network isolation",
+        "Application allowlisting on Internal App/Data servers and immutable cross-region cloud backups"
+      ]
+    },
+    {
+      "id": "RISK-05",
+      "threat": "Cloud Misconfiguration & Unauthorized Public Exposure of Data Subnet / Storage",
+      "attack_vector": "Over-permissive Security Group, public RDS snapshot, or unauthenticated S3/storage bucket",
+      "likelihood": "Medium",
+      "impact": "High",
+      "risk_rating": "High",
+      "mitigation_controls": [
+        "VPC Network ACLs + Security Group chaining isolating 10.30.20.0/24 from Internet (FW-CLOUD-99)",
+        "Continuous Cloud Security Posture Management (CSPM) & IaC policy-as-code checks",
+        "VPC Flow Logs & CloudTrail ingested into SOC SIEM with automated SOAR remediation"
+      ]
+    },
+    {
+      "id": "RISK-06",
+      "threat": "Volumetric & Application-Layer (L7) DDoS Against DMZ & Cloud Ingress",
+      "attack_vector": "SYN floods, HTTP GET/POST floods, or TLS renegotiation exhaustion targeting public endpoints",
+      "likelihood": "High",
+      "impact": "Medium",
+      "risk_rating": "High",
+      "mitigation_controls": [
+        "Upstream Cloud DDoS Scrubbing & Anycast CDN in front of Cloud ALB (10.30.1.10)",
+        "Perimeter NGFW SYN-proxy, connection rate-limiting, and WAF bot mitigation (FW-PERIM-01)",
+        "Auto-scaling Cloud Ingress tier and out-of-band SOC management network (10.20.99.0/24)"
+      ]
+    },
+    {
+      "id": "RISK-07",
+      "threat": "Privilege Escalation & Rogue Sensor Tampering on Critical Servers",
+      "attack_vector": "Attacker with local foothold attempts to disable security agents or modify /etc/passwd / IAM roles",
+      "likelihood": "Low",
+      "impact": "Critical",
+      "risk_rating": "Medium",
+      "mitigation_controls": [
+        "Tamper-protected HIDS (Wazuh) + EDR agents with File Integrity Monitoring (FIM)",
+        "Network-based NIDS (Suricata) on SPAN/TAP & VPC Traffic Mirroring cannot be disabled from compromised host",
+        "Real-time heartbeat alerting in SOC SIEM if any HIDS/EDR agent stops reporting"
+      ]
+    }
+  ]
+}
